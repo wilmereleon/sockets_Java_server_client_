@@ -1,0 +1,67 @@
+package sistema_telefonico;
+
+import java.io.*;
+import java.net.*;
+import java.sql.*;
+
+public class Server {
+
+    public static void main(String[] args) {
+        final int PORT = 9999;
+        System.out.println("Servidor esperando conexiones en puerto " + PORT + "...");
+
+        String url = "jdbc:mysql://localhost:3306/sistema_telefonico?useSSL=false&serverTimezone=UTC";
+        String user = "root";
+        String password = ""; // Cambia si tu root tiene contraseña
+
+        try (ServerSocket serverSocket = new ServerSocket(PORT);
+             Connection connection = DriverManager.getConnection(url, user, password)) {
+
+            System.out.println("Conectado a la base de datos.");
+
+            while (true) {
+                Socket socket = serverSocket.accept();
+                System.out.println("Cliente conectado: " + socket.getInetAddress());
+
+                try (BufferedReader input = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                     PrintWriter output = new PrintWriter(socket.getOutputStream(), true)) {
+
+                    String numeroTelefono = input.readLine();
+                    if (numeroTelefono == null || numeroTelefono.trim().isEmpty()) {
+                        output.println("Entrada vacía.");
+                        socket.close();
+                        continue;
+                    }
+
+                    String sql = "SELECT dir_nombre, dir_dirreccion, ciud_nombre " +
+                                 "FROM personas " +
+                                 "INNER JOIN ciudades ON personas.dir_ciud_id = ciudades.ciud_id " +
+                                 "WHERE dir_tel = ?";
+                    try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                        ps.setString(1, numeroTelefono);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (rs.next()) {
+                                String nombre = rs.getString("dir_nombre");
+                                String direccion = rs.getString("dir_dirreccion");
+                                String ciudad = rs.getString("ciud_nombre");
+                                output.println("Nombre: " + nombre + ", Dirección: " + direccion + ", Ciudad: " + ciudad);
+                            } else {
+                                output.println("Persona dueña de ese número telefónico no existe.");
+                            }
+                        }
+                    }
+                } catch (IOException e) {
+                    System.err.println("Error en comunicación con el cliente: " + e.getMessage());
+                } finally {
+                    try { socket.close(); } catch (IOException ignored) {}
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Error en conexión a BD: " + e.getMessage());
+            e.printStackTrace();
+        } catch (IOException e) {
+            System.err.println("Error en el servidor: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+}
